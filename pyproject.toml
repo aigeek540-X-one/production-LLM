@@ -1,0 +1,13 @@
+[project]
+name = "production-llm"
+version = "0.2.0"
+description = "Read-only production analytics with controlled AI queries"
+requires-python = ">=3.11"
+dependencies = ["Flask>=3.1,<4", "openpyxl>=3.1,<4", "waitress>=3,<4"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]

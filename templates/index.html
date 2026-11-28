@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="csrf-token" content="{{ csrf }}">
+<title>三星机电生产资讯 · Production Information</title>
+<link rel="icon" type="image/jpeg" href="{{ url_for('static',filename='brand/favicon.jpg') }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='dashboard.css') }}">
+<script src="{{ url_for('static',filename='i18n.js') }}" defer></script>
+<script src="{{ url_for('static',filename='dashboard.js') }}" defer></script>
+<script src="{{ url_for('static',filename='settings.js') }}" defer></script>
+</head>
+<body data-view="{{ 'engineering' if engineering else 'management' }}">
+<div class="app-shell">
+<header class="topbar">
+<a class="brand" href="/"><img class="brand-logo" src="{{ url_for('static',filename='brand/company-logo.jpg') }}" width="475" height="127" alt="三星機電股份有限公司"><span>三星机电生产资讯<small>PRODUCTION INFORMATION</small></span></a>
+<nav aria-label="主要功能"><a href="/" class="{{ '' if engineering else 'active' }}">管理總覽</a><a href="/engineering" class="{{ 'active' if engineering else '' }}">工程分析</a></nav>
+<div class="top-actions"><span id="dbBadge" class="local-badge" data-state="loading"><i></i><span id="dbBadgeLabel">DB 連線中</span></span><label class="language-picker"><span>語言</span><select id="uiLanguage" data-ui-language aria-label="介面語言"><option value="zh-Hant">繁體字</option><option value="zh-Hans">簡體字</option><option value="en">English</option></select></label><button id="openSettings" class="button secondary">⚙ 模型設定</button><button id="refreshDb" class="button secondary">↻ 更新 DB</button></div>
+</header>
+<main>
+<div class="page-heading"><div><h1 class="page-title">{{ 'ENGINEERING / DATA EXPLORER' if engineering else 'OPERATIONS / OVERVIEW' }}</h1><p class="subtle">實際完成量 · 件 <span class="divider">/</span> 唯讀來源，依資料涵蓋範圍呈現</p></div><div class="heading-actions"><button id="exportPng" class="button secondary" disabled>↓ 圖表 PNG</button><button id="exportExcel" class="button primary" disabled>↓ 匯出 Excel</button></div></div>
+<section class="overview-controls" aria-label="最新實績與資料狀態">
+<div class="overview-toolbar"><div><p class="eyebrow">LATEST PRODUCTION</p><h2 id="periodTitle">最新一週實績</h2></div><div class="period-switch" role="group" aria-label="最新資料期間"><button type="button" data-period="day" disabled aria-pressed="false">最新天</button><button type="button" data-period="week" disabled aria-pressed="true">最新週</button><button type="button" data-period="month" disabled aria-pressed="false">最新月</button><button type="button" data-period="quarter" disabled aria-pressed="false">最新季</button></div></div>
+<p id="rangeInfo" class="subtle">正在自動讀取最新實績，不需手動查詢。</p>
+<div class="db-status-row"><div><strong id="dbConnectionStatus" data-state="loading" role="status">正在連線 DB…</strong><span id="dbFileInfo" class="subtle">唯讀資料來源</span></div><button type="button" id="retryDb" class="button secondary" hidden>重試讀取 DB</button></div>
+<div class="db-months-row"><span>DB 資料月份</span><div id="dbMonths" aria-label="資料庫涵蓋月份">讀取中…</div></div>
+<div class="filter-footer"><span id="sourceInfo">正在讀取來源…</span><span id="status" role="status" aria-live="polite">準備自動載入最新週</span></div>
+</section>
+<details class="filter-panel history-query" id="historyQuery">
+<summary><span class="section-label">歷史與條件查詢</span><span class="subtle">查看其他日期、週別、客戶或產線</span></summary>
+<form id="filters">
+<fieldset id="filterFields" disabled><legend class="sr-only">查詢篩選</legend>
+<div class="filter-head"><span class="section-label">自訂查詢範圍</span><div class="preset-actions"><button id="allDates" type="button" class="text-button">全部日期</button><label>ISO 週<select id="isoWeek"><option value="">選擇週別</option></select></label><label>來源週別<select id="sourceWeek"><option value="">全部週別</option></select></label></div></div>
+<div class="filter-grid">
+<label>開始日期<input id="start" type="date" required></label><label>結束日期<input id="end" type="date" required></label>
+<label>客戶<select id="customer"><option value="">全部客戶</option></select></label><label>產線<select id="line"><option value="">全部產線</option></select></label>
+<label>型號<select id="model"><option value="">全部型號</option></select></label><label>規格<select id="spec" disabled><option value="">先選擇型號</option></select></label>
+<label>班別<select id="shift"><option value="">全部班別</option></select></label><button class="button primary query-button" id="queryButton">查詢報表 →</button>
+</div></fieldset></form>
+</details>
+<div id="reportContent" class="report-content" aria-busy="true">
+<section class="kpi-grid" aria-label="統計摘要">
+<article class="kpi-card featured"><div class="kpi-label">實際完成總量 <span>TOTAL OUTPUT</span></div><div class="kpi-value"><b id="kpiTotal">—</b><small>件</small></div><div id="shiftSummary" class="kpi-foot">白班與夜班合計</div></article>
+<article class="kpi-card"><div class="kpi-label">產品種類 <span>PRODUCTS</span></div><div class="kpi-value"><b id="kpiProducts">—</b><small>種</small></div><div id="modelSummary" class="kpi-foot">依型號＋規格區分</div></article>
+<article class="kpi-card"><div class="kpi-label">有產出的客戶 <span>CUSTOMERS</span></div><div class="kpi-value"><b id="kpiCustomers">—</b><small>個</small></div><div class="kpi-foot">僅計入正量紀錄</div></article>
+<article class="kpi-card"><div class="kpi-label">有產出的產線 <span>PRODUCTION LINES</span></div><div class="kpi-value"><b id="kpiLines">—</b><small>條</small></div><div id="coverageSummary" class="kpi-foot">來源涵蓋天數</div></article>
+</section>
+<div id="warnings" class="notice" hidden></div>
+<div class="charts-grid"><section class="panel trend-panel"><div class="panel-head"><div><h2>每日完成量</h2><p>按來源日期與班別彙總</p></div><div class="legend"><span class="day-dot">白班</span><span class="night-dot">夜班</span></div></div><div class="canvas-wrap"><canvas id="dailyChart" role="img" aria-label="每日完成量堆疊長條圖，完整數值見下方資料表"></canvas></div></section>
+<section class="panel"><div class="panel-head"><div><h2>產線分布</h2><p>有正量的產線 · 前 12 名</p></div><span class="tag">件</span></div><div class="canvas-wrap"><canvas id="lineChart" role="img" aria-label="產線完成量，完整數值見資料表"></canvas></div></section>
+<section class="panel"><div class="panel-head"><div><h2>客戶分布</h2><p>依完成量排序 · 前 12 名</p></div><span class="tag">件</span></div><div class="canvas-wrap"><canvas id="customerChart" role="img" aria-label="客戶完成量，完整數值見資料表"></canvas></div></section>
+<section class="panel"><div class="panel-head"><div><h2>產品分布</h2><p>型號＋規格 · 前 12 名</p></div><span class="tag">件</span></div><div class="canvas-wrap"><canvas id="productChart" role="img" aria-label="產品完成量，完整數值見資料表"></canvas></div></section></div>
+<section class="panel heatmap-panel"><div class="panel-head"><div><h2>產線 × 日期</h2><p>顏色表示完成量；「—」代表無正量紀錄，不能據此判定停機</p></div><span class="tag">HEATMAP</span></div><div id="heatmap" class="table-scroll"></div></section>
+{% if engineering %}
+<section class="panel engineering-panel"><div class="panel-head"><div><h2>完成量變化與資料提醒</h2><p>只比較相鄰日曆日的正量紀錄，不推斷原因</p></div><label class="threshold-label">變化門檻<select id="threshold"><option value="15">±15%</option><option value="25" selected>±25%</option><option value="40">±40%</option></select></label></div><div id="signals"></div><p id="noPositive" class="subtle"></p><h2>各產線零量／缺漏待確認</h2><p class="subtle">以下為本次篩選內來源有日期、但該產線無正量的紀錄；不等於停機。</p><div id="lineGaps"></div></section>
+{% endif %}
+<section class="panel data-panel"><div class="panel-head"><div><h2>數據明細與彙總</h2><p>與圖表、Excel 共用同一份查詢結果</p></div><span id="tableCount" class="tag"></span></div><div id="dataTabs" class="tabs" role="group" aria-label="資料表類型"><button class="active" data-table="customer_products">客戶 × 產品</button><button data-table="products">產品</button><button data-table="customers">客戶</button><button data-table="lines">產線 × 班別</button><button data-table="daily">日期 × 班別</button><button data-table="details">原始正量明細</button></div><div id="dataTable"></div></section>
+</div>
+<footer><span id="versionInfo">來源版本驗證中</span><span>資料可追溯 · 數字由本機 SQL 計算</span></footer>
+</main>
+</div>
+<button id="chatToggle" class="chat-toggle" aria-controls="chatPanel" aria-expanded="false" aria-label="展開 AI 查詢"><span>✦</span><span class="toggle-label">AI 查詢</span><span id="toggleArrow">‹</span></button>
+<aside id="chatPanel" class="chat-panel" aria-label="AI 生產查詢" inert>
+<div class="chat-header"><div class="assistant-avatar">✦</div><div><h2>生產資料助手</h2><p>條件先釐清，數字有依據</p></div><button id="closeChat" class="icon-button" aria-label="收起對話窗">✕</button></div>
+<div class="model-toolbar"><label for="modelPicker">查詢模型</label><select id="modelPicker"><option value="">尚未設定模型</option></select><button id="chatSettings" class="text-button">設定</button><button id="resetChat" class="text-button">新對話</button></div>
+<p class="privacy-note" id="privacyNote">語意由 LLM 解析；外送前檢查客戶遮罩，數字在本機計算。</p>
+<div id="messages" class="messages" aria-live="polite"><div class="chat-welcome"><span class="welcome-mark">✦</span><h3>想了解哪一段生產成果？</h3><p>可查週／月總量、客戶產品與歷史產線。缺少條件時，我會先詢問。</p><div id="suggestions" class="suggestions"></div></div></div>
+<form id="chatForm" class="chat-composer"><label class="sr-only" for="question">輸入生產查詢問題</label><textarea id="question" rows="3" maxlength="2000" placeholder="例如：幫我查 2026-W33 的產品、客戶與總完成量"></textarea><div class="composer-footer"><span id="memoryInfo">僅保留最近 4 組完成的問答</span><button id="sendQuestion" class="button primary" aria-label="送出問題">送出 ↑</button></div></form>
+</aside>
+<dialog id="settingsDialog" class="settings-dialog" aria-labelledby="settingsTitle">
+<div class="settings-heading"><div><p class="eyebrow">MODEL CONNECTIONS</p><h2 id="settingsTitle">模型與 API 設定</h2><p>儲存後立即套用。金鑰不會回傳畫面，也不寫入瀏覽器 storage。</p></div><div class="settings-heading-actions"><label class="language-picker"><span>語言</span><select id="settingsLanguage" data-ui-language aria-label="介面語言"><option value="zh-Hant">繁體字</option><option value="zh-Hans">簡體字</option><option value="en">English</option></select></label><button id="closeSettings" type="button" class="icon-button" aria-label="關閉模型設定">✕</button></div></div>
+<div class="settings-layout"><section class="settings-profiles" aria-label="已儲存模型"><div class="settings-list-title"><h3>已儲存模型</h3><button id="newProfile" type="button" class="text-button">＋ 新增</button></div><div id="profileList"></div><p id="keyStorage" class="subtle"></p></section>
+<form id="modelSettingsForm" class="settings-form" autocomplete="off">
+<input id="profileId" type="hidden">
+<div class="settings-fields"><label>供應商<select id="providerInput" required></select></label><label>顯示名稱<input id="profileLabel" maxlength="150" required placeholder="例如：Claude · 日常查詢"></label><label class="settings-wide">API 端點／地區<select id="endpointInput" required></select></label><label class="settings-wide">模型 ID<input id="modelNameInput" list="availableModels" maxlength="150" required placeholder="輸入帳號可用的模型 ID"><datalist id="availableModels"></datalist></label><label id="thinkingRow" class="settings-wide" hidden>阿里雲思考模式<select id="thinkingMode"><option value="default">依模型預設</option><option value="off">關閉思考（需模型支援）</option></select></label><label class="settings-wide">API Key<div class="key-input-row"><input id="apiKeyInput" aria-label="API Key" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false" placeholder="貼上金鑰；編輯時留空可保留"><button id="toggleKey" type="button" class="button secondary" aria-label="顯示或隱藏新輸入的金鑰">顯示</button></div></label></div>
+<div class="settings-checks"><label><input id="defaultProfile" type="checkbox">設為預設模型</label><label><input id="clearProfileKey" type="checkbox">清除此設定的已儲存金鑰</label></div>
+<p id="profileKeyStatus" class="subtle">新設定尚未提供金鑰。</p>
+<div class="settings-form-actions"><button id="saveProfile" class="button primary">儲存設定</button><button id="testProfile" type="button" class="button secondary" disabled>測試連線</button><button id="fetchModels" type="button" class="button secondary" disabled>取得可用模型</button><button id="deleteProfile" type="button" class="text-button danger-text" disabled>移除設定</button></div>
+<p class="settings-help">先儲存，再測試連線。測試只傳固定測試文字，可能產生少量 API 費用，不包含 DB 或公司資料。模型清單依供應商權限而異，也可以手動輸入 ID。阿里雲金鑰與地區需一致。</p>
+<p id="settingsStatus" role="status" aria-live="polite"></p>
+</form></div></dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+</body></html>
